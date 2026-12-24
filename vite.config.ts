@@ -9,6 +9,8 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: false,
+    // Arena preview serves the app under a dynamic *.e2b.app hostname.
+    allowedHosts: true,
   },
   preview: {
     host: true,

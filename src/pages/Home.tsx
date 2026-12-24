@@ -75,7 +75,7 @@ export default function Home() {
             <p className="mt-3 font-display text-xl font-semibold text-cream-100 sm:text-2xl">
               {t('app.tagline')}
             </p>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-ink/80 sm:text-base">
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-cream-100/85 sm:text-base">
               {t('app.description')}
             </p>
             <button
@@ -90,11 +90,11 @@ export default function Home() {
 
           <div className="relative mx-auto w-full max-w-sm lg:ml-auto lg:w-1/2">
             <img
-              src="/images/hero-brain.png"
+              src="/images/hero-brain.webp"
               alt=""
               aria-hidden
-              width={640}
-              height={420}
+              width={1280}
+              height={1280}
               loading="eager"
               decoding="async"
               className="h-auto w-full rounded-2xl"
@@ -135,7 +135,7 @@ export default function Home() {
               <Icon size={22} aria-hidden />
             </span>
             <h2 className="mt-4 font-display text-xl font-bold text-cream-50">{title}</h2>
-            <p className="mt-1.5 min-h-10 text-sm text-ink/75">{desc}</p>
+            <p className="mt-1.5 min-h-10 text-sm text-cream-200/85">{desc}</p>
             <span className="mt-4 inline-flex h-10 w-fit items-center gap-2 rounded-xl bg-gold-gradient px-4 text-sm font-bold text-navy-950 transition group-hover:brightness-105">
               {cta}
               <ArrowRight size={15} aria-hidden />

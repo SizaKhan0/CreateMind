@@ -47,13 +47,22 @@ export function LogoMark({ className, size = 28 }: { className?: string; size?: 
   );
 }
 
-export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
+export function Logo({
+  className,
+  compact = false,
+  onDark = false,
+}: {
+  className?: string;
+  compact?: boolean;
+  /** Force light wordmark text (for permanently dark surfaces). */
+  onDark?: boolean;
+}) {
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <LogoMark />
       {!compact && (
         <span className="font-display text-lg font-bold tracking-tight">
-          <span className="text-ink">Create</span>
+          <span className={onDark ? 'text-cream-50' : 'text-ink'}>Create</span>
           <span className="text-gold-gradient">Mind</span>
         </span>
       )}

@@ -39,9 +39,9 @@ function PageFallback() {
 function ConfigMissing() {
   return (
     <div className="hero-glow flex min-h-dvh flex-col items-center justify-center px-6 text-center">
-      <Logo />
-      <h1 className="mt-6 font-display text-xl font-bold text-ink">Configuration required</h1>
-      <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">
+      <Logo onDark />
+      <h1 className="mt-6 font-display text-xl font-bold text-cream-50">Configuration required</h1>
+      <p className="mt-2 max-w-md text-sm leading-relaxed text-cream-100/85">
         This deployment is missing <code className="text-gold-400">VITE_SUPABASE_URL</code> and/or{' '}
         <code className="text-gold-400">VITE_SUPABASE_ANON_KEY</code>. Copy{' '}
         <code className="text-gold-400">.env.example</code> to <code className="text-gold-400">.env</code>,

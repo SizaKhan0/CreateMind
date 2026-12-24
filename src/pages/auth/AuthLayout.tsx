@@ -19,7 +19,7 @@ export function AuthLayout({
   return (
     <div className="hero-glow flex min-h-dvh flex-col items-center justify-center px-4 py-10">
       <Link to="/login" className="mb-6" aria-label="CreateMind home">
-        <Logo />
+        <Logo onDark />
       </Link>
       <div className="w-full max-w-md animate-fade-up rounded-3xl border border-border bg-surface/90 p-6 shadow-2xl shadow-black/30 backdrop-blur sm:p-8">
         <h1 className="font-display text-2xl font-bold text-ink">{title}</h1>
