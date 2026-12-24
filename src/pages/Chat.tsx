@@ -177,8 +177,11 @@ export default function Chat() {
     if (!text || streaming || !selectedModel || !user) return;
     setFailure(null);
 
-    // 1) Create the conversation on first send.
+    // 1) Create the conversation on first send (navigation happens AFTER the
+    //    message is stored, so the initial message load sees it — this avoids
+    //    a race where a slow load could overwrite the optimistic append).
     let conversationId = activeId;
+    const isNewConversation = !conversationId;
     if (!conversationId) {
       const conv = await conversations.create(text);
       if (!conv) {
@@ -186,7 +189,6 @@ export default function Chat() {
         return;
       }
       conversationId = conv.id;
-      setActiveId(conv.id);
     }
 
     // 2) Persist the user message (RLS enforces ownership).
@@ -206,7 +208,11 @@ export default function Chat() {
       setFailure({ code: 'message_failed', message: error?.message ?? t('chat.error.send') });
       return;
     }
-    append(data as Message);
+    if (isNewConversation) {
+      setActiveId(conversationId);
+    } else {
+      append(data as Message);
+    }
     setDraft('');
     conversations.touch(conversationId);
 
