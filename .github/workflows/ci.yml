@@ -38,6 +38,9 @@ jobs:
       - name: Unit & component tests
         run: npm test
 
+      - name: Database migration & RLS tests (PGlite)
+        run: npm run test:db
+
       - name: Production build
         run: npm run build
 

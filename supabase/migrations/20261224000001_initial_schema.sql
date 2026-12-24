@@ -3,7 +3,15 @@
 -- Repeatable/idempotent: all statements use IF NOT EXISTS / OR REPLACE.
 -- ============================================================================
 
-create extension if not exists pgcrypto with schema extensions;
+-- pgcrypto is present on Supabase; it is only needed for crypt()/gen_salt()
+-- (used by the test fixtures). gen_random_uuid() is core PostgreSQL ≥ 13, so
+-- the schema itself does not depend on the extension.
+do $$ begin
+  create schema if not exists extensions;
+  create extension if not exists pgcrypto with schema extensions;
+exception when others then
+  raise notice 'pgcrypto not available here (%) — continuing without it', sqlerrm;
+end $$;
 
 -- ----------------------------- Enum types ----------------------------------
 

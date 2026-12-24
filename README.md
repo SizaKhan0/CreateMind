@@ -244,12 +244,17 @@ Covered in CI:
 - route guards (anonymous redirect, admin gating, loading states)
 - auth flows (invalid credentials, verify redirect, password validation,
   successful signup/login with mocked Supabase)
+- **end-to-end chat flow** (conversation creation → message persist →
+  streamed reply → balance update → error/retry) with an in-memory Supabase
 
-Database-level tests (run once against the live project, not in CI because they
-need database credentials): `supabase/tests/rls_tests.sql` covers signup
-bootstrap, cross-user isolation, privilege-escalation attempts, admin RPC
-authorization, atomic credit accounting, model-catalog visibility, anon access
-and message-injection defense.
+Database tests run both **locally/in CI** (`npm run test:db`) against an
+in-memory PGlite (WASM PostgreSQL) that applies every migration and then
+executes `supabase/tests/rls_tests.sql` — and against the **live project**
+(the same file in the SQL editor or via the Supabase connector). The suite
+covers signup bootstrap, cross-user isolation, privilege-escalation attempts,
+admin RPC authorization, atomic credit accounting, model-catalog visibility,
+anon access and message-injection defense. It fails hard if any assertion
+fails.
 
 ## Project structure
 
