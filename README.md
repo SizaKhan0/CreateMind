@@ -91,9 +91,16 @@ Server-side (Supabase **secrets**, never in the frontend bundle):
 
 | Secret                    | Purpose                                                  |
 | ------------------------- | -------------------------------------------------------- |
-| `AI_KEY_<PROVIDER>`       | Provider API key (`AI_KEY_GROQ`, `AI_KEY_OPENROUTER`, …) |
-| `AI_BASE_<PROVIDER>`      | Optional base-URL override for that provider             |
+| `AI_KEY_GROQ` / `AI_BASE_GROQ`             | Groq key; base defaults to `https://api.groq.com/openai/v1` |
+| `AI_KEY_OPENROUTER` / `AI_BASE_OPENROUTER` | OpenRouter key; base defaults to `https://openrouter.ai/api/v1` |
+| `AI_KEY_MISTRAL` / `AI_BASE_MISTRAL`       | Mistral key; base defaults to `https://api.mistral.ai/v1` |
+| `AI_KEY_CUSTOM` / `AI_BASE_CUSTOM`         | `openai-compatible` provider — **both required** (base has no default) |
 | `ENABLE_MOCK_PROVIDER`    | `true` enables the clearly-marked dev mock (never in prod) |
+
+These exact names are read by `functions/ai-chat/index.ts` and documented by
+the frontend registry (`src/lib/chat/providers.ts`); the two are kept in sync
+by unit tests. The chat UI shows which providers are configured via the
+function's `/status` endpoint — no key ever reaches the browser.
 
 ## Supabase setup
 

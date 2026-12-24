@@ -299,7 +299,10 @@ Deno.serve(async (req) => {
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(40);
-  const history: ChatMessage[] = (historyRes.data ?? []).reverse().map((m) => ({
+  type HistoryRow = { role: string; content: string };
+  const history: ChatMessage[] = (historyRes.data ?? ([] as HistoryRow[]))
+    .reverse()
+    .map((m: HistoryRow) => ({
     role: m.role as ChatMessage['role'],
     content: m.content as string,
   }));
@@ -403,7 +406,7 @@ Deno.serve(async (req) => {
       }
 
       // ---- SUCCESS: persist the message, then charge credits ---------------
-      let messageId = partialId;
+      let messageId: string = partialId;
       try {
         const inserted = await admin
           .from('messages')
