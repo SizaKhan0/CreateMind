@@ -5,15 +5,13 @@ export function cn(...parts: Array<string | false | null | undefined>): string {
 
 /** Format an ISO timestamp for the current locale. */
 export function formatDate(iso: string, locale: string = 'en'): string {
-  try {
-    return new Date(iso).toLocaleDateString(locale === 'bn' ? 'bn-BD' : 'en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return iso;
-  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString(locale === 'bn' ? 'bn-BD' : 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 /** Relative time like "3 min ago" / "2 days ago". */

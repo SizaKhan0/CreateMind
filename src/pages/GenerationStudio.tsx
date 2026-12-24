@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles, AlertTriangle, Info, Zap } from 'lucide-react';
 import { useI18n, type MessageKey } from '../lib/i18n';
@@ -49,6 +49,11 @@ export function GenerationStudio({
   const [modelKey, setModelKey] = useState('');
   const [aspect, setAspect] = useState('1:1');
   const [attempted, setAttempted] = useState(false);
+
+  // Default to the first available model so the form is ready to use.
+  useEffect(() => {
+    if (!modelKey && models.length > 0) setModelKey(models[0].model_key);
+  }, [models, modelKey]);
 
   const selected = useMemo(() => models.find((m) => m.model_key === modelKey) ?? null, [models, modelKey]);
   const premiumLocked = !!selected?.requires_premium && profile?.plan_code !== 'premium';

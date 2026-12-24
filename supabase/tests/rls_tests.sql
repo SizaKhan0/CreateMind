@@ -30,6 +30,11 @@ create temporary table if not exists _results (
 -- Clear previous runs of this script in the same session.
 delete from _results;
 
+-- Remove any leftover fixtures from an earlier partial run.
+delete from auth.users
+where email in ('createmind_rls_a@test.example', 'createmind_rls_b@test.example');
+delete from public.model_catalog where model_key = 'evil-model';
+
 -- Tests record results while temporarily switched to API roles.
 grant select, insert on table _results to authenticated, anon, service_role;
 grant usage, select on sequence _results_id_seq to authenticated, anon, service_role;
@@ -756,3 +761,22 @@ delete from auth.users
 where email in ('createmind_rls_a@test.example', 'createmind_rls_b@test.example');
 
 delete from public.model_catalog where model_key = 'evil-model';
+
+-- ---------------------------------------------------------------------------
+-- Hard gate: when executed as a migration, fail the whole run if ANY test
+-- failed (the migration runner then rolls everything back).
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_failed int;
+  v_details text;
+begin
+  select count(*) into v_failed from _results where status = 'FAIL';
+  if v_failed > 0 then
+    select string_agg(test_name || ' [' || details || ']', '; ')
+      into v_details
+      from _results
+     where status = 'FAIL';
+    raise exception 'RLS TEST SUITE FAILED: % test(s) — %', v_failed, v_details;
+  end if;
+end $$;
