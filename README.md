@@ -1,1 +1,289 @@
 # CreateMind
+
+**Imagine More. Create Anything.**
+
+CreateMind is a cloud-based AI creative studio — AI Chat today, with AI Image and
+AI Video generation scheduled for Parts 2 and 3 of the build. All inference runs
+server-side; nothing heavy ever runs in the browser.
+
+![Stack](https://img.shields.io/badge/React_19-TypeScript-blue) ![Styling](https://img.shields.io/badge/Tailwind_CSS-v4-38bdf8) ![Backend](https://img.shields.io/badge/Supabase-Postgres_%2B_RLS-3ecf8e)
+
+---
+
+## Table of contents
+
+1. [Architecture](#architecture)
+2. [Local development](#local-development)
+3. [Environment variables](#environment-variables)
+4. [Supabase setup](#supabase-setup)
+5. [Authentication configuration](#authentication-configuration)
+6. [AI provider setup](#ai-provider-setup)
+7. [First-admin bootstrap](#first-admin-bootstrap)
+8. [Database migrations & tests](#database-migrations--tests)
+9. [Deployment (Cloudflare Pages)](#deployment-cloudflare-pages)
+10. [Testing](#testing)
+11. [Project structure](#project-structure)
+12. [Roadmap](#roadmap)
+
+---
+
+## Architecture
+
+```
+Browser (React 19 + Vite + Tailwind v4)
+   │  Supabase JS client (anon key — RLS protects all data)
+   ├── REST queries ──────────────► Supabase Postgres (RLS on every table)
+   ├── Auth (email/password, PKCE) ► Supabase Auth
+   └── fetch (user JWT) ──────────► Edge Function `ai-chat` (server-side)
+                                        │  provider adapter (OpenAI-compatible)
+                                        ├── Groq / OpenRouter / Mistral / custom
+                                        └── service-role RPCs: consume_credits,
+                                            record_usage_failure
+```
+
+Key security properties:
+
+- **RLS on every application table** — users only ever read/write their own rows.
+- **Conversation messages are private to their owner** — even administrators
+  cannot read them (verified by `supabase/tests/rls_tests.sql`).
+- **No client-writable privilege tables** — `user_roles`, `credit_accounts`
+  writes, `credit_transactions`, `usage_events` and `app_config` have no
+  client write policies; changes happen only through security-definer
+  functions guarded by `is_admin()`.
+- **Provider API keys live in Supabase secrets** and are only read inside the
+  edge function — they never reach the browser.
+- **Credits are charged only after a successful completion**, atomically, via
+  `consume_credits()`. Failures record a zero-credit usage event.
+
+## Local development
+
+Requirements: Node.js ≥ 20.19 (CI uses 22).
+
+```bash
+cp .env.example .env       # fill in your Supabase URL + anon key
+npm install
+npm run dev                # http://localhost:5173
+```
+
+Useful scripts:
+
+| Command             | What it does                          |
+| ------------------- | ------------------------------------- |
+| `npm run dev`       | Vite dev server                       |
+| `npm run typecheck` | TypeScript `--noEmit`                 |
+| `npm run lint`      | ESLint (flat config)                  |
+| `npm test`          | Vitest unit + component tests         |
+| `npm run build`     | Typecheck + production build → `dist` |
+| `npm run preview`   | Serve the production build            |
+
+## Environment variables
+
+`.env.example` contains placeholders only — never commit `.env`.
+
+| Variable                  | Purpose                                                      |
+| ------------------------- | ------------------------------------------------------------ |
+| `VITE_SUPABASE_URL`       | Project URL, e.g. `https://<ref>.supabase.co`                |
+| `VITE_SUPABASE_ANON_KEY`  | Publishable anon key (safe for browsers — RLS protects data) |
+| `VITE_SITE_URL`           | Public origin of the app (no trailing slash)                 |
+| `VITE_AUTH_REDIRECT_URL`  | Exact auth callback URL, e.g. `https://app.example/auth/callback` |
+
+Server-side (Supabase **secrets**, never in the frontend bundle):
+
+| Secret                    | Purpose                                                  |
+| ------------------------- | -------------------------------------------------------- |
+| `AI_KEY_<PROVIDER>`       | Provider API key (`AI_KEY_GROQ`, `AI_KEY_OPENROUTER`, …) |
+| `AI_BASE_<PROVIDER>`      | Optional base-URL override for that provider             |
+| `ENABLE_MOCK_PROVIDER`    | `true` enables the clearly-marked dev mock (never in prod) |
+
+## Supabase setup
+
+This repository targets an **existing** Supabase project (do not create a new
+one). To apply the schema:
+
+1. Put the SQL files in `supabase/migrations/` in order and run them in the
+   Supabase **SQL editor**, or use the Supabase CLI:
+   ```bash
+   supabase link --project-ref <your-project-ref>
+   supabase db push
+   ```
+2. Run `supabase/tests/rls_tests.sql` in the SQL editor — it must report
+   `failed = 0`.
+3. Deploy the edge function (source of truth: `functions/ai-chat/index.ts`):
+   ```bash
+   supabase functions deploy ai-chat --no-verify-jwt=false
+   ```
+
+### Tables created
+
+`profiles`, `user_roles`, `plans`, `model_catalog`, `conversations`,
+`messages`, `credit_accounts`, `credit_transactions`, `usage_events`,
+`creations`, `app_config` — all with UUID primary keys, foreign keys,
+timestamps, check constraints and indexes; **RLS enabled on all of them**.
+
+## Authentication configuration
+
+In the Supabase Dashboard → **Authentication → URL Configuration** set:
+
+- **Site URL**: your production origin (e.g. `https://your-app.pages.dev`).
+- **Redirect URLs**: add every environment you use, e.g.
+  - `http://localhost:5173/auth/callback`
+  - `https://your-app.pages.dev/auth/callback`
+  - `https://your-app.pages.dev/reset-password`
+
+The frontend uses these via `VITE_AUTH_REDIRECT_URL`.
+
+**Email flows:** signup, email verification, forgot-password and password
+reset are implemented (`/signup`, `/verify-email`, `/forgot-password`,
+`/reset-password`, `/auth/callback`). Supabase's built-in email service sends
+the messages; check **Authentication → Emails** for templates and rate limits.
+
+**Google OAuth:** not configured. To enable it you must create OAuth
+credentials in Google Cloud Console yourself and add them under
+**Authentication → Providers → Google** — no credentials are bundled with this
+project, and the UI does not show a fake Google login button.
+
+## AI provider setup
+
+AI Chat uses a **provider-adapter architecture**: `model_catalog.provider`
+selects an adapter inside the `ai-chat` edge function. Adapters speak the
+OpenAI-compatible `chat/completions` API.
+
+**Verified free-tier status: none of the providers below is asserted to be
+free.** Free tiers and quotas change frequently and could not be verified from
+this environment — every adapter requires you to supply your own key and to
+verify the provider's current terms yourself before promising users anything.
+
+To enable a provider:
+
+1. Obtain an API key directly from the provider (respect its terms/rate limits).
+2. Store it as a Supabase secret (Dashboard → Edge Functions → Secrets, or):
+   ```bash
+   supabase secrets set AI_KEY_GROQ=gsk_...
+   ```
+3. In the **Admin Panel → Models**, set the model's `enabled` toggle on.
+4. The chat UI shows a **Ready** badge per model; unconfigured providers show
+   **Provider not configured** with the exact secret name in the error.
+
+Seeded catalog entries (all `enabled = false` until you configure a key):
+
+| Provider          | Model                                          | License (declared)            |
+| ----------------- | ---------------------------------------------- | ----------------------------- |
+| `groq`            | `llama-3.3-70b-versatile`                      | Llama 3.3 Community License   |
+| `openrouter`      | `meta-llama/llama-3.3-70b-instruct:free`       | Llama 3.3 Community License   |
+| `mistral`         | `mistral-small-latest`                         | Apache 2.0                    |
+| `openai-compatible` | `gpt-oss-120b`                               | Apache 2.0                    |
+| `groq`            | `llama-3.1-8b-instant` (premium gate example)  | Llama 3.1 Community License   |
+| `mock`            | `mock-chat` — **development only**             | synthetic output (never real) |
+
+> The `mock` adapter is disabled unless the secret `ENABLE_MOCK_PROVIDER=true`
+> is set, and its output is prefixed with an explicit `[MOCK PROVIDER …]`
+> banner. Never enable it in production.
+
+## First-admin bootstrap
+
+The first registered user is **not** an administrator (and never will be
+automatically). To grant the first admin, the **project owner** runs this in
+the Supabase SQL editor (as `postgres`, which bypasses RLS):
+
+```sql
+insert into public.user_roles (user_id, role)
+select id, 'admin' from auth.users
+where email = 'you@example.com'
+on conflict do nothing;
+```
+
+All further role changes go through **Admin Panel → Roles**, which calls the
+`admin_assign_role` / `admin_remove_role` RPCs — both reject non-admin callers
+with `42501 not_authorized` (verified by the RLS test suite).
+
+## Database migrations & tests
+
+| File                                                | Contents                                     |
+| --------------------------------------------------- | -------------------------------------------- |
+| `supabase/migrations/20261224000001_initial_schema.sql` | Enums, tables, indexes, triggers         |
+| `supabase/migrations/20261224000002_functions.sql`      | `is_admin`, signup trigger, billing RPCs |
+| `supabase/migrations/20261224000003_rls_policies.sql`   | RLS enable + policies                   |
+| `supabase/migrations/20261224000004_seed_data.sql`      | Plans, app_config, model catalog       |
+| `supabase/tests/rls_tests.sql`                          | 30+ assertions (ownership, escalation, billing) |
+
+All migrations are idempotent (`IF NOT EXISTS` / `OR REPLACE` /
+`on conflict do nothing`) so re-running them is safe.
+
+## Deployment (Cloudflare Pages)
+
+1. Push `main` to GitHub.
+2. Cloudflare Dashboard → **Workers & Pages → Create → Pages → Connect to Git**.
+3. Build settings:
+   - **Framework preset**: Vite
+   - **Build command**: `npm run build`
+   - **Build output directory**: `dist`
+4. Add the environment variables from [Environment variables](#environment-variables)
+   (Production and Preview).
+5. After the first deploy, add the deployed URL to the Supabase **Redirect
+   URLs** list (see Authentication configuration).
+
+`public/_redirects` provides the SPA fallback; `public/_headers` sets basic
+security headers.
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs typecheck → lint → tests
+→ production build on every push and pull request to `main`.
+
+## Testing
+
+```bash
+npm test              # unit + component tests (Vitest + Testing Library)
+```
+
+Covered in CI:
+
+- credit helpers (affordability, clamping, formatting)
+- NDJSON stream parser (split chunks, malformed lines)
+- provider registry (env names, no false "free" claims, mock labelling)
+- i18n key parity (en ↔ bn), placeholder parity, interpolation
+- UI primitives (Button states)
+- route guards (anonymous redirect, admin gating, loading states)
+- auth flows (invalid credentials, verify redirect, password validation,
+  successful signup/login with mocked Supabase)
+
+Database-level tests (run once against the live project, not in CI because they
+need database credentials): `supabase/tests/rls_tests.sql` covers signup
+bootstrap, cross-user isolation, privilege-escalation attempts, admin RPC
+authorization, atomic credit accounting, model-catalog visibility, anon access
+and message-injection defense.
+
+## Project structure
+
+```
+├── functions/ai-chat/        # Edge function (server-side inference + billing)
+├── public/                   # favicon, hero art, _headers, _redirects
+├── supabase/
+│   ├── migrations/           # version-controlled SQL
+│   └── tests/rls_tests.sql   # security test suite
+├── src/
+│   ├── components/
+│   │   ├── auth/             # route guards
+│   │   ├── layout/           # sidebar, topbar, mobile nav, drawer
+│   │   ├── ui/               # Button, Field, Modal, Toast, primitives
+│   │   └── Logo.tsx
+│   ├── hooks/                # useAuth, useConversations, useMessages, useModels
+│   ├── lib/                  # supabase client, i18n, theme, credits, chat
+│   ├── pages/                # Home, Chat, Image, Video, Creations, Plans,
+│   │                         # Settings, Admin, auth/*, NotFound
+│   └── test/                 # vitest setup + mocks
+├── .github/workflows/ci.yml
+├── .env.example
+└── vite.config.ts
+```
+
+## Roadmap
+
+- **Part 1 (this build)** — core platform: auth, chat with streaming + credit
+  accounting, plans/credits UI, admin foundation, security hardening.
+- **Part 2** — AI Image & AI Video generation: cloud workers, job queue,
+  progress tracking, creation gallery.
+- **Part 3** — complete admin capabilities, model/license registry docs,
+  performance & security hardening, launch readiness.
+
+---
+
+MIT licensed. Created for the CreateMind platform build.
