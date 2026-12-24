@@ -78,11 +78,14 @@ export function getProvider(id: string): ProviderDefinition | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }
 
-/** Resolve server env var names for a provider id (e.g. groq -> AI_KEY_GROQ). */
+/** Resolve secret env var names for a provider id (registry-driven, so the
+ *  frontend docs always match what the edge function actually reads). */
 export function providerEnvNames(providerId: string): {
   key: string;
   base: string;
 } {
+  const def = getProvider(providerId);
+  if (def) return { key: def.keyEnvVar, base: def.baseEnvVar };
   const upper = providerId.toUpperCase().replace(/[^A-Z0-9]/g, '_');
   return { key: `AI_KEY_${upper}`, base: `AI_BASE_${upper}` };
 }

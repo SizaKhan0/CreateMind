@@ -37,14 +37,29 @@ interface ProviderDef {
   defaultBaseUrl?: string;
   /** env var for the API key */
   keyEnv: string;
+  /** env var for an optional base-URL override */
+  baseEnv: string;
 }
 
+// NOTE: env names must stay in sync with src/lib/chat/providers.ts.
 const PROVIDERS: Record<string, ProviderDef> = {
-  groq: { defaultBaseUrl: 'https://api.groq.com/openai/v1', keyEnv: 'AI_KEY_GROQ' },
-  openrouter: { defaultBaseUrl: 'https://openrouter.ai/api/v1', keyEnv: 'AI_KEY_OPENROUTER' },
-  mistral: { defaultBaseUrl: 'https://api.mistral.ai/v1', keyEnv: 'AI_KEY_MISTRAL' },
-  'openai-compatible': { keyEnv: 'AI_KEY_CUSTOM' },
-  mock: { keyEnv: 'ENABLE_MOCK_PROVIDER' },
+  groq: {
+    defaultBaseUrl: 'https://api.groq.com/openai/v1',
+    keyEnv: 'AI_KEY_GROQ',
+    baseEnv: 'AI_BASE_GROQ',
+  },
+  openrouter: {
+    defaultBaseUrl: 'https://openrouter.ai/api/v1',
+    keyEnv: 'AI_KEY_OPENROUTER',
+    baseEnv: 'AI_BASE_OPENROUTER',
+  },
+  mistral: {
+    defaultBaseUrl: 'https://api.mistral.ai/v1',
+    keyEnv: 'AI_KEY_MISTRAL',
+    baseEnv: 'AI_BASE_MISTRAL',
+  },
+  'openai-compatible': { keyEnv: 'AI_KEY_CUSTOM', baseEnv: 'AI_BASE_CUSTOM' },
+  mock: { keyEnv: 'ENABLE_MOCK_PROVIDER', baseEnv: 'AI_BASE_MOCK' },
 };
 
 interface ChatMessage {
@@ -158,7 +173,11 @@ Deno.serve(async (req) => {
     const providers: Record<string, { configured: boolean }> = {};
     for (const [id, def] of Object.entries(PROVIDERS)) {
       if (id === 'mock') continue;
-      providers[id] = { configured: Boolean(Deno.env.get(def.keyEnv)) };
+      providers[id] = {
+        configured:
+          Boolean(Deno.env.get(def.keyEnv)) &&
+          (Boolean(def.defaultBaseUrl) || Boolean(Deno.env.get(def.baseEnv))),
+      };
     }
     return json(200, {
       providers,
@@ -327,11 +346,9 @@ Deno.serve(async (req) => {
         if (isMock) {
           tokenSource = mockTokens(lastMessage.content as string);
         } else {
-          const baseUrl =
-            Deno.env.get(`AI_BASE_${providerId.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`) ??
-            def.defaultBaseUrl;
+          const baseUrl = Deno.env.get(def.baseEnv) ?? def.defaultBaseUrl;
           if (!baseUrl) {
-            throw new Error(`provider_base_url_missing: set AI_BASE_${providerId.toUpperCase()}`);
+            throw new Error(`provider_base_url_missing: set the secret ${def.baseEnv}`);
           }
           const stream = await callProvider({
             baseUrl,

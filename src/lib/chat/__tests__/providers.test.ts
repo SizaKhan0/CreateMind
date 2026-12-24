@@ -25,10 +25,12 @@ describe('provider registry', () => {
 
   it('resolves secret env var names per provider', () => {
     expect(providerEnvNames('groq')).toEqual({ key: 'AI_KEY_GROQ', base: 'AI_BASE_GROQ' });
+    // Registry-driven so it always matches the edge function's env reads.
     expect(providerEnvNames('openai-compatible')).toEqual({
-      key: 'AI_KEY_OPENAI_COMPATIBLE',
-      base: 'AI_BASE_OPENAI_COMPATIBLE',
+      key: 'AI_KEY_CUSTOM',
+      base: 'AI_BASE_CUSTOM',
     });
+    expect(providerEnvNames('mock')).toEqual({ key: 'ENABLE_MOCK_PROVIDER', base: '' });
   });
 
   it('looks up providers by id and returns undefined for unknown ones', () => {
