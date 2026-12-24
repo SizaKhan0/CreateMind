@@ -273,14 +273,14 @@ Deno.serve(async (req) => {
     }
   }
 
-  // ---- build history --------------------------------------------------------
+  // ---- build history (most recent 40 messages, chronological order) --------
   const historyRes = await admin
     .from('messages')
     .select('role, content')
     .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(40);
-  const history: ChatMessage[] = (historyRes.data ?? []).map((m) => ({
+  const history: ChatMessage[] = (historyRes.data ?? []).reverse().map((m) => ({
     role: m.role as ChatMessage['role'],
     content: m.content as string,
   }));
@@ -302,7 +302,19 @@ Deno.serve(async (req) => {
   const out = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (event: unknown) => {
-        controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        } catch {
+          // Client disconnected — keep processing so the result is still
+          // persisted and billed consistently; further sends become no-ops.
+        }
+      };
+      const close = () => {
+        try {
+          controller.close();
+        } catch {
+          /* stream already closed/cancelled */
+        }
       };
       let fullText = '';
       let providerFailed = false;
@@ -369,7 +381,7 @@ Deno.serve(async (req) => {
           /* best-effort telemetry */
         }
         send({ type: 'error', code, message });
-        controller.close();
+        close();
         return;
       }
 
@@ -398,7 +410,7 @@ Deno.serve(async (req) => {
           code: 'persist_failed',
           message: `Could not save the response: ${e instanceof Error ? e.message : e}. No credits were charged.`,
         });
-        controller.close();
+        close();
         return;
       }
 
@@ -424,7 +436,7 @@ Deno.serve(async (req) => {
           code: 'billing_failed',
           message: `Billing failed (${e instanceof Error ? e.message : e}). The response was discarded — please retry.`,
         });
-        controller.close();
+        close();
         return;
       }
 
@@ -448,7 +460,7 @@ Deno.serve(async (req) => {
         credits_charged: cost,
         balance: newBalance,
       });
-      controller.close();
+      close();
     },
     cancel() {
       /* client disconnected — provider stream is torn down by the runtime */
