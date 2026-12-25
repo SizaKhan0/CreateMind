@@ -612,8 +612,10 @@ declare
   v_user_models int;
   v_admin_models int;
   v_total int;
+  v_enabled int;
 begin
   select count(*) into v_total from public.model_catalog;
+  select count(*) into v_enabled from public.model_catalog where enabled = true;
 
   execute 'set local role authenticated';
   execute $q$set local request.jwt.claims = '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","role":"authenticated"}'$q$;
@@ -629,8 +631,8 @@ begin
 
   insert into _results (test_name, status, details)
   values ('user_sees_only_enabled_models',
-          case when v_user_models = 1 then 'PASS' else 'FAIL' end,
-          'user=' || v_user_models || ' (expected 1 enabled)');
+          case when v_user_models = v_enabled then 'PASS' else 'FAIL' end,
+          'user=' || v_user_models || ' enabled=' || v_enabled || ' (must expose enabled models only)');
   insert into _results (test_name, status, details)
   values ('admin_sees_all_models',
           case when v_admin_models = v_total and v_total > 1 then 'PASS' else 'FAIL' end,
