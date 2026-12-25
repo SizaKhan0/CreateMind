@@ -256,7 +256,6 @@ export default function Chat() {
       removeById(last.id);
     }
     setFailure(null);
-    const context = last?.role === 'assistant' ? messages.filter((m) => m.id !== last.id) : messages;
     await runCompletion(activeId);
   }, [activeId, streaming, messages, removeById, runCompletion]);
 
