@@ -39,7 +39,7 @@ export function useModels(modality: ModelModality) {
 
   const isConfigured = useCallback(
     (model: ModelCatalogItem): boolean => {
-      if (model.provider === 'mock') return providers?.mock_enabled === true;
+      if (model.provider === 'webllm') return true; // runs locally in the user's browser; no server secret
       return providers?.providers?.[model.provider]?.configured === true;
     },
     [providers],
