@@ -185,7 +185,7 @@ Deno.serve(async (req) => {
         configured: Boolean(def.keyEnv) && Boolean(Deno.env.get(def.keyEnv)) &&
           (def.accountEnv
             ? Boolean(Deno.env.get(def.accountEnv))
-            : Boolean(def.defaultBaseUrl) || Boolean(Deno.env.get(def.baseEnv)))),
+            : Boolean(def.defaultBaseUrl) || Boolean(Deno.env.get(def.baseEnv))),
       };
     }
     return json(200, {
