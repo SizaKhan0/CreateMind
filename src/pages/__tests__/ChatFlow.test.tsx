@@ -285,8 +285,8 @@ describe('AI Chat flow', () => {
         return 'Local answer';
       },
     );
-    localSaveMock.mockImplementation(async (conversationId: string, modelKey: string, content: string) => ({
-      message: {
+    localSaveMock.mockImplementation(async (conversationId: string, modelKey: string, content: string) => {
+      const message = {
         id: nextId(),
         conversation_id: conversationId,
         user_id: 'user-1',
@@ -296,9 +296,11 @@ describe('AI Chat flow', () => {
         credits_used: 0,
         model_key: modelKey,
         created_at: new Date().toISOString(),
-      },
-      balance: 100,
-    }));
+      };
+      // The real Edge Function persists the assistant row before returning it.
+      store.messages.push(message);
+      return { message, balance: 100 };
+    });
 
     renderChat();
     const input = screen.getByLabelText(/message createmind/i);
