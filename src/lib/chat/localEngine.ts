@@ -83,6 +83,7 @@ async function getEngine(onProgress: (text: string) => void): Promise<WebLLMEngi
         throw new Error(
           'এই Browser/GPU-তে WebGPU Shader চালু করা যাচ্ছে না। বিকল্প Model-ও ব্যর্থ হয়েছে। Chrome/Edge আপডেট করে WebGPU পরীক্ষা করুন; প্রয়োজনে Hosted AI provider দরকার হবে। মূল Error: ' +
           errorText(fallbackError),
+          { cause: fallbackError },
         );
       }
     }
