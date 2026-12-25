@@ -337,6 +337,34 @@ begin
   insert into _results (test_name, status, details)
   values ('user_cannot_insert_models', v_status, v_detail);
 
+  -- 3g1. users may only insert their own completed user messages (never assistant output)
+  v_status := 'FAIL'; v_detail := '';
+  begin
+    insert into public.messages (conversation_id, user_id, role, content)
+    values ('cccccccc-cccc-cccc-cccc-cccccccccccc',
+            'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'assistant', 'forged assistant output');
+    v_status := 'FAIL'; v_detail := 'assistant insert succeeded';
+  exception when others then
+    v_status := 'PASS'; v_detail := SQLERRM;
+  end;
+  insert into _results (test_name, status, details)
+  values ('user_cannot_forge_assistant_messages', v_status, v_detail);
+
+  -- 3g2. users cannot mutate persisted message role/content/billing metadata
+  v_status := 'FAIL'; v_detail := '';
+  begin
+    update public.messages
+       set role = 'assistant', content = 'forged', credits_used = 999
+     where id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+    get diagnostics v_rc = row_count;
+    v_status := case when v_rc = 0 then 'PASS' else 'FAIL' end;
+    v_detail := 'rows=' || v_rc;
+  exception when others then
+    v_status := 'PASS'; v_detail := SQLERRM;
+  end;
+  insert into _results (test_name, status, details)
+  values ('user_cannot_mutate_message_history', v_status, v_detail);
+
   -- 3h. call admin RPCs as non-admin
   v_status := 'FAIL'; v_detail := '';
   begin
