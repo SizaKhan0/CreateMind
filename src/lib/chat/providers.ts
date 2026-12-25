@@ -25,14 +25,14 @@ export interface ProviderDefinition {
 
 export const PROVIDERS: ProviderDefinition[] = [
   {
-    id: 'cloudflare',
-    label: 'Cloudflare Workers AI',
-    keyEnvVar: 'AI_KEY_CLOUDFLARE',
-    baseEnvVar: 'AI_BASE_CLOUDFLARE',
+    id: 'ollama',
+    label: 'Self-hosted Ollama',
+    keyEnvVar: 'AI_KEY_OLLAMA',
+    baseEnvVar: 'AI_BASE_OLLAMA',
     defaultBaseUrl: '',
     freeTierVerified: false,
     notes:
-      'Cloudflare Workers AI model catalog. Requires a Cloudflare API token with Workers AI Read/Write permission and account ID; usage may be billable after any included allowance.',
+      'Runs open-weight models on your own CPU/GPU server through an authenticated OpenAI-compatible endpoint. No provider API quota, but server compute and capacity are limited by your hardware.',
   },
   {
     id: 'groq',
