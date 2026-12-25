@@ -144,10 +144,27 @@ reset are implemented (`/signup`, `/verify-email`, `/forgot-password`,
 `/reset-password`, `/auth/callback`). Supabase's built-in email service sends
 the messages; check **Authentication → Emails** for templates and rate limits.
 
-**Google OAuth:** not configured. To enable it you must create OAuth
-credentials in Google Cloud Console yourself and add them under
-**Authentication → Providers → Google** — no credentials are bundled with this
-project, and the UI does not show a fake Google login button.
+**Google sign-in:** both `/login` and `/signup` now show a
+**Continue with Google** button. It uses Supabase OAuth and returns through
+`/auth/callback`. The button is ready in the frontend, but Google sign-in will
+only work after you add your own OAuth credentials:
+
+1. In Google Cloud Console → Google Auth Platform, create an OAuth client with
+   application type **Web application**.
+2. Add the production website origin (for example
+   `https://createmind.pages.dev`) under **Authorized JavaScript origins**.
+3. In Supabase Dashboard → Authentication → Providers → Google, enable Google
+   and copy the displayed Supabase callback URL.
+4. Add that exact Supabase callback URL to Google's **Authorized redirect URIs**.
+5. Paste the Google Client ID and Client Secret into Supabase's Google provider
+   settings and save.
+6. In Supabase → Authentication → URL Configuration, set the production Site
+   URL and allow `https://createmind.pages.dev/auth/callback` (plus any preview
+   origins you intend to test).
+
+Keep the Google Client Secret in Supabase only; never put it in frontend
+environment variables or GitHub. If the Google OAuth consent screen is in
+Testing mode, add your Google account as a test user.
 
 ## AI provider setup
 
