@@ -61,10 +61,10 @@ const PROVIDERS: Record<string, ProviderDef> = {
     baseEnv: 'AI_BASE_MISTRAL',
   },
   'openai-compatible': { keyEnv: 'AI_KEY_CUSTOM', baseEnv: 'AI_BASE_CUSTOM' },
-  cloudflare: {
-    keyEnv: 'AI_KEY_CLOUDFLARE',
-    baseEnv: 'AI_BASE_CLOUDFLARE',
-    accountEnv: 'AI_ACCOUNT_CLOUDFLARE',
+  ollama: {
+    defaultBaseUrl: '',
+    keyEnv: 'AI_KEY_OLLAMA',
+    baseEnv: 'AI_BASE_OLLAMA',
   },
   mock: { keyEnv: 'ENABLE_MOCK_PROVIDER', baseEnv: 'AI_BASE_MOCK' },
 };
@@ -112,34 +112,6 @@ async function callProvider(opts: {
     throw new Error(`provider_http_${res.status}: ${detail.slice(0, 300)}`);
   }
   if (!res.body) throw new Error('provider_no_body');
-  return res.body;
-}
-
-/** Cloudflare Workers AI streams { response: "token" } SSE events. */
-async function callCloudflareProvider(opts: {
-  accountId: string;
-  apiKey: string;
-  model: string;
-  messages: ChatMessage[];
-}): Promise<ReadableStream<Uint8Array>> {
-  const modelPath = encodeURI(opts.model);
-  const res = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${opts.accountId}/ai/run/${modelPath}`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${opts.apiKey}`,
-        'Content-Type': 'application/json',
-        Accept: 'text/event-stream',
-      },
-      body: JSON.stringify({ messages: opts.messages, stream: true, max_tokens: 1024, temperature: 0.7 }),
-    },
-  );
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '');
-    throw new Error(`cloudflare_http_${res.status}: ${detail.slice(0, 300)}`);
-  }
-  if (!res.body) throw new Error('cloudflare_no_body');
   return res.body;
 }
 
@@ -386,14 +358,6 @@ Deno.serve(async (req) => {
         let tokenSource: AsyncGenerator<string>;
         if (isMock) {
           tokenSource = mockTokens(lastMessage.content as string);
-        } else if (providerId === 'cloudflare') {
-          const stream = await callCloudflareProvider({
-            accountId: Deno.env.get(def.accountEnv!)!,
-            apiKey: Deno.env.get(def.keyEnv)!,
-            model: model.model_key,
-            messages,
-          });
-          tokenSource = sseTokens(stream);
         } else {
           const baseUrl = Deno.env.get(def.baseEnv) ?? def.defaultBaseUrl;
           if (!baseUrl) {
