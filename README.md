@@ -36,7 +36,7 @@ Browser (React 19 + Vite + Tailwind v4)
    ├── Auth (email/password, PKCE) ► Supabase Auth
    └── fetch (user JWT) ──────────► Edge Function `ai-chat` (server-side)
                                         │  provider adapter (OpenAI-compatible)
-                                        ├── Groq / OpenRouter / Mistral / custom
+                                        ├── Self-hosted Ollama / vLLM / custom (plus optional hosted APIs)
                                         └── service-role RPCs: consume_credits,
                                             record_usage_failure
 ```
@@ -95,6 +95,7 @@ Server-side (Supabase **secrets**, never in the frontend bundle):
 | `AI_KEY_OPENROUTER` / `AI_BASE_OPENROUTER` | OpenRouter key; base defaults to `https://openrouter.ai/api/v1` |
 | `AI_KEY_MISTRAL` / `AI_BASE_MISTRAL`       | Mistral key; base defaults to `https://api.mistral.ai/v1` |
 | `AI_KEY_CUSTOM` / `AI_BASE_CUSTOM`         | `openai-compatible` provider — **both required** (base has no default) |
+| `AI_KEY_OLLAMA` / `AI_BASE_OLLAMA`         | Self-hosted Ollama endpoint behind an HTTPS reverse proxy that enforces Bearer-token authentication — **both required** |
 | `ENABLE_MOCK_PROVIDER`    | `true` enables the clearly-marked dev mock (never in prod) |
 
 These exact names are read by `functions/ai-chat/index.ts` and documented by
@@ -300,11 +301,20 @@ must be read-only catalog/policy audits or use a separate disposable project.
 
 MIT licensed. Created for the CreateMind platform build.
 
-### Cloudflare Workers AI (chat)
+### Self-hosted AI Chat (Ollama)
 
-CreateMind includes an optional server-side Cloudflare Workers AI adapter. It is disabled until an owner configures both secrets on the Supabase Edge Function:
+The default self-hosted route uses Ollama with the OpenAI-compatible `/v1/chat/completions` endpoint. It does not require Cloudflare Workers AI or a hosted model API.
 
-- `AI_KEY_CLOUDFLARE`: a Cloudflare API token scoped to the account with Workers AI Read and Workers AI Write permissions.
-- `AI_ACCOUNT_CLOUDFLARE`: the Cloudflare account ID.
+1. Run Ollama on a server with sufficient RAM/CPU or GPU and install the model:
+   ```bash
+   ollama pull qwen2.5:7b
+   ollama serve
+   ```
+2. Put the Ollama server behind an HTTPS reverse proxy. Do not expose Ollama's unauthenticated port directly to the public internet. Configure the proxy to require a Bearer token and forward authenticated requests to Ollama.
+3. Set Supabase Edge Function secrets:
+   ```bash
+   supabase secrets set AI_BASE_OLLAMA=https://YOUR-OLLAMA-HOST/v1 AI_KEY_OLLAMA=YOUR_PROXY_BEARER_TOKEN
+   ```
+4. Enable the `qwen2.5:7b` model in Admin → Models only after the endpoint is reachable from Supabase Edge Functions.
 
-Then enable the seeded `@cf/meta/llama-3.3-70b-instruct-fp8-fast` chat model from Admin → Models. The model is seeded disabled by default. Check the current Cloudflare account allowance and pricing before enabling; usage can be billable. Never put the Cloudflare token in a `VITE_*` variable or browser code.
+The model uses zero CreateMind credits. This means no internal chat-credit deduction; it does not mean infinite compute. Capacity, concurrency, speed, RAM/VRAM, electricity and hosting availability depend on the server you operate. A small CPU server can be slow; public multi-user use needs adequate GPU capacity and rate limiting. Never expose the server URL or token in a `VITE_*` variable or browser code.
