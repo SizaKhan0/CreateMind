@@ -256,7 +256,8 @@ export default function Chat() {
       removeById(last.id);
     }
     setFailure(null);
-    await runCompletion(activeId);
+    const context = last?.role === 'assistant' ? messages.filter((m) => m.id !== last.id) : messages;
+    await runCompletion(activeId, context);
   }, [activeId, streaming, messages, removeById, runCompletion]);
 
   /** Regenerate the last complete assistant reply. */
@@ -268,7 +269,8 @@ export default function Chat() {
       removeById(last.id);
     }
     setFailure(null);
-    await runCompletion(activeId);
+    const context = last?.role === 'assistant' ? messages.filter((m) => m.id !== last.id) : messages;
+    await runCompletion(activeId, context);
   }, [activeId, streaming, messages, removeById, runCompletion]);
 
   /* --------------------------- rename / delete -------------------------- */
