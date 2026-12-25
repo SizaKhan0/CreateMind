@@ -25,6 +25,16 @@ export interface ProviderDefinition {
 
 export const PROVIDERS: ProviderDefinition[] = [
   {
+    id: 'cloudflare',
+    label: 'Cloudflare Workers AI',
+    keyEnvVar: 'AI_KEY_CLOUDFLARE',
+    baseEnvVar: 'AI_BASE_CLOUDFLARE',
+    defaultBaseUrl: '',
+    freeTierVerified: false,
+    notes:
+      'Cloudflare Workers AI model catalog. Requires a Cloudflare API token with Workers AI Read/Write permission and account ID; usage may be billable after any included allowance.',
+  },
+  {
     id: 'groq',
     label: 'Groq',
     keyEnvVar: 'AI_KEY_GROQ',
