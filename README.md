@@ -210,6 +210,7 @@ with `42501 not_authorized` (verified by the RLS test suite).
 | `supabase/migrations/20261224000002_functions.sql`      | `is_admin`, signup trigger, billing RPCs |
 | `supabase/migrations/20261224000003_rls_policies.sql`   | RLS enable + policies                   |
 | `supabase/migrations/20261224000004_seed_data.sql`      | Plans, app_config, model catalog       |\n| `supabase/migrations/20261225072000_security_hardening.sql` | Private admin predicate, trigger grants, fixed search paths, role-targeted policies |
+| `supabase/migrations/20261225072300_message_integrity.sql` | Restrict client message inserts to user messages; make chat history immutable to clients |
 | `supabase/tests/rls_tests.sql`                          | 30+ assertions (ownership, escalation, billing) |
 
 All migrations are idempotent (`IF NOT EXISTS` / `OR REPLACE` /
