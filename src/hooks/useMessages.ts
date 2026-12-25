@@ -17,6 +17,7 @@ export function useMessages(conversationId: string | null) {
       return;
     }
     setLoading(true);
+    const requestStartedAt = Date.now();
     const { data } = await getSupabase()
       .from('messages')
       .select('*')
@@ -24,7 +25,22 @@ export function useMessages(conversationId: string | null) {
       .order('created_at', { ascending: false })
       .limit(PAGE_SIZE);
     const rows = ((data as Message[]) ?? []).slice().reverse();
-    setMessages(rows);
+    // A new conversation can receive its first assistant reply while this
+    // initial history request is still in flight. Preserve same-conversation
+    // messages added after the request began instead of overwriting them with
+    // the older response snapshot.
+    setMessages((current) => {
+      const addedDuringRequest = current.filter(
+        (message) =>
+          message.conversation_id === conversationId &&
+          Date.parse(message.created_at) >= requestStartedAt,
+      );
+      const merged = new Map(rows.map((message) => [message.id, message]));
+      for (const message of addedDuringRequest) merged.set(message.id, message);
+      return Array.from(merged.values()).sort((a, b) =>
+        a.created_at.localeCompare(b.created_at),
+      );
+    });
     setHasMore((data?.length ?? 0) === PAGE_SIZE);
     setLoading(false);
   }, [conversationId]);
