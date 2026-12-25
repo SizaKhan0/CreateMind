@@ -67,8 +67,6 @@ const PROVIDERS: Record<string, ProviderDef> = {
     baseEnv: 'AI_BASE_OLLAMA',
   },
   mock: { keyEnv: 'ENABLE_MOCK_PROVIDER', baseEnv: 'AI_BASE_MOCK' },
-  // Browser-local inference; never calls a remote provider from this function.
-  webllm: { keyEnv: '', baseEnv: '' },
 };
 
 interface ChatMessage {
@@ -96,6 +94,7 @@ async function callProvider(opts: {
 }): Promise<ReadableStream<Uint8Array>> {
   const res = await fetch(`${opts.baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
+    signal: AbortSignal.timeout(60_000),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${opts.apiKey}`,
@@ -183,7 +182,7 @@ Deno.serve(async (req) => {
     for (const [id, def] of Object.entries(PROVIDERS)) {
       if (id === 'mock') continue;
       providers[id] = {
-        configured: id === 'webllm' || (Boolean(Deno.env.get(def.keyEnv)) &&
+        configured: Boolean(def.keyEnv) && Boolean(Deno.env.get(def.keyEnv)) &&
           (def.accountEnv
             ? Boolean(Deno.env.get(def.accountEnv))
             : Boolean(def.defaultBaseUrl) || Boolean(Deno.env.get(def.baseEnv)))),
@@ -278,34 +277,8 @@ Deno.serve(async (req) => {
     return err(402, 'insufficient_credits', 'Insufficient credits for this model.');
   }
 
-  // ---- browser-local response persistence --------------------------------
-  // The model runs on the user's device. This endpoint only validates ownership
-  // and persists the completed response; no provider key or server inference is used.
   if (model.provider === 'webllm') {
-    if (typeof localResponse !== 'string' || !localResponse.trim() || localResponse.length > 50000) {
-      return err(400, 'invalid_local_response', 'A non-empty local_response up to 50,000 characters is required.');
-    }
-    const inserted = await admin.from('messages').insert({
-      conversation_id: conversationId,
-      user_id: user.id,
-      role: 'assistant',
-      content: localResponse.trim(),
-      status: 'complete',
-      credits_used: 0,
-      model_key: modelKey,
-    }).select('*').single();
-    if (inserted.error || !inserted.data) {
-      return err(500, 'local_response_persist_failed', 'Could not save the local AI response.');
-    }
-    await admin.from('conversations').update({
-      updated_at: new Date().toISOString(),
-      model_key: modelKey,
-    }).eq('id', conversationId);
-    return json(200, {
-      message: inserted.data,
-      balance,
-      credits_charged: 0,
-    });
+    return err(410, 'local_inference_disabled', 'Browser-local GPU inference has been disabled. Select a configured cloud model.');
   }
 
   // ---- provider adapter -----------------------------------------------------
@@ -350,12 +323,19 @@ Deno.serve(async (req) => {
     content: m.content as string,
   }));
 
+  const latestUserText = [...history].reverse().find((message) => message.role === 'user')?.content ?? '';
+  const userUsesBangla = /[\\u0980-\\u09FF]/.test(latestUserText);
+  const languagePolicy = userUsesBangla
+    ? ' The user wrote in Bangla. Reply in natural, standard Bengali using correct বাংলা বানান and Bengali script. Do not transliterate Bengali into Latin letters. Avoid awkward literal translations and unnecessary English mixing. Preserve proper nouns, numbers, code, and technical terms when appropriate. If uncertain about a fact, say so rather than inventing it.'
+    : ' Reply in the same language as the latest user message. Use clear, natural grammar and spelling.';
+
   const messages: ChatMessage[] = [
     {
       role: 'system',
       content:
-        'You are CreateMind, a helpful and concise AI creative assistant. ' +
-        'Imagine More. Create Anything.',
+        'You are CreateMind, a helpful, accurate, concise AI assistant. ' +
+        'Understand the user request before answering; do not fabricate facts. ' +
+        'Imagine More. Create Anything.' + languagePolicy,
     },
     ...history,
   ];
