@@ -39,7 +39,7 @@ export function useModels(modality: ModelModality) {
 
   const isConfigured = useCallback(
     (model: ModelCatalogItem): boolean => {
-      if (model.provider === 'webllm') return true; // runs locally in the user's browser; no server secret
+      if (model.provider === 'webllm') return false; // browser-local GPU inference is intentionally disabled
       return providers?.providers?.[model.provider]?.configured === true;
     },
     [providers],

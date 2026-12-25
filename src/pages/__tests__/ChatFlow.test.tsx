@@ -272,50 +272,44 @@ describe('AI Chat flow', () => {
     expect(screen.getByRole('button', { name: /retry sending/i })).toBeInTheDocument();
   });
 
-  it('runs the browser-local model and persists its reply without charging credits', async () => {
-    MODEL.provider = 'webllm';
-    MODEL.model_key = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
-    MODEL.display_name = 'Qwen 2.5 0.5B · On-device (Free)';
-    MODEL.credit_cost = 0;
-    localCompletionMock.mockImplementation(
-      async (_messages: unknown, onToken: (token: string) => void, onProgress: (text: string) => void) => {
-        onProgress('AI model ready');
-        onToken('Local ');
-        onToken('answer');
-        return 'Local answer';
-      },
-    );
-    localSaveMock.mockImplementation(async (conversationId: string, modelKey: string, content: string) => {
-      const message = {
-        id: nextId(),
-        conversation_id: conversationId,
-        user_id: 'user-1',
-        role: 'assistant',
-        content,
-        status: 'complete',
-        credits_used: 0,
-        model_key: modelKey,
-        created_at: new Date().toISOString(),
-      };
-      // The real Edge Function persists the assistant row before returning it.
-      store.messages.push(message);
-      return { message, balance: 100 };
+  it('renders Bengali Unicode from the server stream without local inference', async () => {
+    MODEL.provider = 'mock';
+    MODEL.model_key = 'mock-chat';
+    MODEL.display_name = 'Mock Chat';
+    MODEL.credit_cost = 1;
+    streamMock.mockImplementation(async (conversationId: string, onEvent: (event: unknown) => void) => {
+      onEvent({ type: 'start', conversation_id: conversationId, model_key: MODEL.model_key });
+      onEvent({ type: 'delta', text: 'বাংলাদেশ একটি সুন্দর দেশ। ' });
+      onEvent({ type: 'delta', text: 'বাংলা বানান ও অক্ষর ঠিকভাবে দেখা যাচ্ছে।' });
+      onEvent({
+        type: 'done',
+        message: {
+          id: nextId(),
+          conversation_id: conversationId,
+          user_id: 'user-1',
+          role: 'assistant',
+          content: 'বাংলাদেশ একটি সুন্দর দেশ। বাংলা বানান ও অক্ষর ঠিকভাবে দেখা যাচ্ছে।',
+          status: 'complete',
+          credits_used: 1,
+          model_key: MODEL.model_key,
+          created_at: new Date().toISOString(),
+        },
+        credits_charged: 1,
+        balance: 99,
+      });
     });
 
     renderChat();
     const input = screen.getByLabelText(/message createmind/i);
-    fireEvent.change(input, { target: { value: 'Explain photosynthesis in Bangla' } });
+    fireEvent.change(input, { target: { value: 'বাংলাদেশ সম্পর্কে বলো' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    await waitFor(() => expect(localCompletionMock).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(localSaveMock).toHaveBeenCalledTimes(1));
-    expect(localSaveMock).toHaveBeenCalledWith(
-      store.conversations[0].id,
-      'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
-      'Local answer',
-    );
-    await waitFor(() => expect(screen.getByText('Local answer')).toBeInTheDocument());
-    expect(streamMock).not.toHaveBeenCalled();
-    expect(screen.getByText('100')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('বাংলাদেশ একটি সুন্দর দেশ। বাংলা বানান ও অক্ষর ঠিকভাবে দেখা যাচ্ছে।')).toBeInTheDocument();
+    });
+    expect(streamMock).toHaveBeenCalledTimes(1);
+    expect(localCompletionMock).not.toHaveBeenCalled();
+    expect(localSaveMock).not.toHaveBeenCalled();
   });
+
 });

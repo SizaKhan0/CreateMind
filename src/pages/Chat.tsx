@@ -18,8 +18,7 @@ import { useConversations } from '../hooks/useConversations';
 import { useMessages } from '../hooks/useMessages';
 import { useModels } from '../hooks/useModels';
 import { getSupabase } from '../lib/supabase';
-import { ChatApiError, saveLocalChatCompletion, streamChatCompletion } from '../lib/chat/api';
-import { streamLocalCompletion } from '../lib/chat/localEngine';
+import { ChatApiError, streamChatCompletion } from '../lib/chat/api';
 import { cn, truncate } from '../lib/utils';
 import { formatCredits } from '../lib/credits';
 import type { ChatStreamEvent, Message } from '../lib/types';
@@ -65,7 +64,6 @@ export default function Chat() {
   const [draft, setDraft] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [liveText, setLiveText] = useState('');
-  const [localProgress, setLocalProgress] = useState('');
   const [balance, setBalance] = useState<number | null>(null);
   const [failure, setFailure] = useState<SendFailure | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
@@ -73,6 +71,25 @@ export default function Chat() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const streamStartedRef = useRef(false);
+  const pendingStreamTextRef = useRef('');
+  const streamFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flushStreamText = useCallback(() => {
+    if (streamFlushTimerRef.current) {
+      clearTimeout(streamFlushTimerRef.current);
+      streamFlushTimerRef.current = null;
+    }
+    const chunk = pendingStreamTextRef.current;
+    pendingStreamTextRef.current = '';
+    if (chunk) setLiveText((previous) => previous + chunk);
+  }, []);
+
+  const queueStreamText = useCallback((chunk: string) => {
+    pendingStreamTextRef.current += chunk;
+    if (!streamFlushTimerRef.current) {
+      streamFlushTimerRef.current = setTimeout(flushStreamText, 50);
+    }
+  }, [flushStreamText]);
 
   const activeConv = useMemo(
     () => conversations.items.find((c) => c.id === activeId) ?? null,
@@ -110,10 +127,10 @@ export default function Chat() {
     void reloadBalance();
   }, [reloadBalance]);
 
-  // Auto-scroll on new content.
+  // Scroll only on conversation/message/stream state changes, never per token.
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length, liveText, activeId]);
+  }, [messages.length, activeId, streaming]);
 
   const modelNotConfigured = !!selectedModel && !isConfigured(selectedModel);
   const premiumLocked = !!selectedModel?.requires_premium && profile?.plan_code !== 'premium';
@@ -130,71 +147,56 @@ export default function Chat() {
   /* ------------------------------ sending ------------------------------- */
 
   const runCompletion = useCallback(
-    async (conversationId: string, contextMessages: Message[] = messages) => {
+    async (conversationId: string) => {
       if (!selectedModel) return;
       setStreaming(true);
       setFailure(null);
       setLiveText('');
-      setLocalProgress('');
+      pendingStreamTextRef.current = '';
+      if (streamFlushTimerRef.current) clearTimeout(streamFlushTimerRef.current);
+      streamFlushTimerRef.current = null;
       streamStartedRef.current = false;
 
       let sawDone = false;
       try {
-        if (selectedModel.provider === 'webllm') {
-          const history = contextMessages.slice(-24).map((message) => ({
-            role: message.role as 'user' | 'assistant',
-            content: message.content,
-          }));
-          const answer = await streamLocalCompletion(
-            [
-              {
-                role: 'system',
-                content: 'You are CreateMind, a helpful, accurate, friendly AI assistant. Reply in the language used by the user.',
-              },
-              ...history,
-            ],
-            (token) => setLiveText((prev) => prev + token),
-            (progress) => setLocalProgress(progress),
-          );
-          const saved = await saveLocalChatCompletion(conversationId, selectedModel.model_key, answer);
-          upsertServer(saved.message);
-          setBalance(saved.balance);
-          sawDone = true;
-        } else {
-          await streamChatCompletion(conversationId, (ev: ChatStreamEvent) => {
-            if (ev.type === 'start') {
-              streamStartedRef.current = true;
-            } else if (ev.type === 'delta') {
-              setLiveText((prev) => prev + ev.text);
-            } else if (ev.type === 'done') {
-              sawDone = true;
-              upsertServer(ev.message);
-              setBalance(ev.balance);
-            } else if (ev.type === 'error') {
-              setFailure({ code: ev.code, message: ev.message });
-            }
-          });
-          if (!sawDone && streamStartedRef.current) {
-            setFailure({
-              code: 'stream_interrupted',
-              message: t('chat.streamInterrupted'),
-            });
-            await load();
+        await streamChatCompletion(conversationId, (ev: ChatStreamEvent) => {
+          if (ev.type === 'start') {
+            streamStartedRef.current = true;
+          } else if (ev.type === 'delta') {
+            queueStreamText(ev.text);
+          } else if (ev.type === 'done') {
+            flushStreamText();
+            sawDone = true;
+            upsertServer(ev.message);
+            setBalance(ev.balance);
+          } else if (ev.type === 'error') {
+            setFailure({ code: ev.code, message: ev.message });
           }
+        });
+        flushStreamText();
+        if (!sawDone && streamStartedRef.current) {
+          setFailure({
+            code: 'stream_interrupted',
+            message: t('chat.streamInterrupted'),
+          });
+          await load();
         }
       } catch (e) {
         if (e instanceof ChatApiError) setFailure({ code: e.code, message: e.message });
-        else setFailure({ code: 'local_or_unknown_error', message: e instanceof Error ? e.message : t('chat.error.send') });
+        else setFailure({
+          code: 'chat_request_failed',
+          message: e instanceof Error ? e.message : t('chat.error.send'),
+        });
         await load();
       } finally {
+        flushStreamText();
         setStreaming(false);
         setLiveText('');
-        setLocalProgress('');
         conversations.touch(conversationId);
         void refreshAuth();
       }
     },
-    [selectedModel, messages, upsertServer, load, t, conversations, refreshAuth],
+    [selectedModel, upsertServer, load, t, conversations, refreshAuth, queueStreamText, flushStreamText],
   );
 
   const send = useCallback(async () => {
@@ -241,10 +243,8 @@ export default function Chat() {
     setDraft('');
     conversations.touch(conversationId);
 
-    // 3) Run the selected model. Browser-local WebLLM runs on this device
-    //    and saves its answer through the authenticated Edge Function at zero credits.
-    const generationContext = isNewConversation ? [data as Message] : [...messages, data as Message];
-    await runCompletion(conversationId, generationContext);
+    // 3) Run the selected server-side model. No inference runs on this device.
+    await runCompletion(conversationId);
   }, [draft, streaming, selectedModel, user, activeId, conversations, setActiveId, t, append, runCompletion]);
 
   /** Retry after a failed/interrupted attempt. */
@@ -256,8 +256,7 @@ export default function Chat() {
       removeById(last.id);
     }
     setFailure(null);
-    const context = last?.role === 'assistant' ? messages.filter((m) => m.id !== last.id) : messages;
-    await runCompletion(activeId, context);
+    await runCompletion(activeId);
   }, [activeId, streaming, messages, removeById, runCompletion]);
 
   /** Regenerate the last complete assistant reply. */
@@ -269,8 +268,7 @@ export default function Chat() {
       removeById(last.id);
     }
     setFailure(null);
-    const context = last?.role === 'assistant' ? messages.filter((m) => m.id !== last.id) : messages;
-    await runCompletion(activeId, context);
+    await runCompletion(activeId);
   }, [activeId, streaming, messages, removeById, runCompletion]);
 
   /* --------------------------- rename / delete -------------------------- */
@@ -536,7 +534,6 @@ export default function Chat() {
                   <LogoMark size={18} />
                 </span>
                 <div className="max-w-[85%] rounded-2xl rounded-tl-md border border-border bg-elevated px-4 py-3 text-sm text-ink">
-                  {localProgress && <p className="mb-2 text-xs text-muted">{localProgress}</p>}
                   {liveText ? (
                     <span className="whitespace-pre-wrap break-words">{liveText}</span>
                   ) : (
