@@ -50,7 +50,7 @@ export default function Signup() {
       password,
       options: {
         data: { display_name: displayName.trim() || null },
-        emailRedirectTo: import.meta.env.VITE_AUTH_REDIRECT_URL || undefined,
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
       },
     });
     setLoading(false);
