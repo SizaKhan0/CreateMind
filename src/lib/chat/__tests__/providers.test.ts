@@ -8,6 +8,8 @@ describe('provider registry', () => {
     expect(ids).toContain('openrouter');
     expect(ids).toContain('mistral');
     expect(ids).toContain('openai-compatible');
+    expect(ids).toContain('ollama');
+    expect(ids).not.toContain('cloudflare');
     expect(ids).toContain('mock');
   });
 
@@ -30,11 +32,13 @@ describe('provider registry', () => {
       key: 'AI_KEY_CUSTOM',
       base: 'AI_BASE_CUSTOM',
     });
+    expect(providerEnvNames('ollama')).toEqual({ key: 'AI_KEY_OLLAMA', base: 'AI_BASE_OLLAMA' });
     expect(providerEnvNames('mock')).toEqual({ key: 'ENABLE_MOCK_PROVIDER', base: '' });
   });
 
   it('looks up providers by id and returns undefined for unknown ones', () => {
     expect(getProvider('groq')?.label).toBe('Groq');
+    expect(getProvider('ollama')?.freeTierVerified).toBe(false);
     expect(getProvider('nope')).toBeUndefined();
   });
 });
