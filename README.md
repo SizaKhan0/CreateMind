@@ -299,3 +299,12 @@ must be read-only catalog/policy audits or use a separate disposable project.
 ---
 
 MIT licensed. Created for the CreateMind platform build.
+
+### Cloudflare Workers AI (chat)
+
+CreateMind includes an optional server-side Cloudflare Workers AI adapter. It is disabled until an owner configures both secrets on the Supabase Edge Function:
+
+- `AI_KEY_CLOUDFLARE`: a Cloudflare API token scoped to the account with Workers AI Read and Workers AI Write permissions.
+- `AI_ACCOUNT_CLOUDFLARE`: the Cloudflare account ID.
+
+Then enable the seeded `@cf/meta/llama-3.3-70b-instruct-fp8-fast` chat model from Admin → Models. The model is seeded disabled by default. Check the current Cloudflare account allowance and pricing before enabling; usage can be billable. Never put the Cloudflare token in a `VITE_*` variable or browser code.
