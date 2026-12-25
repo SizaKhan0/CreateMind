@@ -212,6 +212,7 @@ with `42501 not_authorized` (verified by the RLS test suite).
 | `supabase/migrations/20261224000003_rls_policies.sql`   | RLS enable + policies                   |
 | `supabase/migrations/20261224000004_seed_data.sql`      | Plans, app_config, model catalog       |\n| `supabase/migrations/20261225072000_security_hardening.sql` | Private admin predicate, trigger grants, fixed search paths, role-targeted policies |
 | `supabase/migrations/20261225072300_message_integrity.sql` | Restrict client message inserts to user messages; make chat history immutable to clients |
+| `supabase/migrations/20261225110000_self_hosted_ollama_chat.sql` | Disable the Cloudflare chat model and add a zero-credit self-hosted Ollama model |
 | `supabase/tests/rls_tests.sql`                          | 30+ assertions (ownership, escalation, billing) |
 
 All migrations are idempotent (`IF NOT EXISTS` / `OR REPLACE` /
