@@ -113,8 +113,7 @@ one). To apply the schema:
    supabase link --project-ref <your-project-ref>
    supabase db push
    ```
-2. Run `supabase/tests/rls_tests.sql` in the SQL editor — it must report
-   `failed = 0`.
+2. **Do not run `supabase/tests/rls_tests.sql` against production.** It creates and deletes fixture users, changes credit balances, and toggles model-catalog rows. The supported test path is `npm run test:db`, which runs the migrations and RLS suite in an isolated in-memory PGlite database. Run it in CI or locally before any production release.
 3. Deploy the edge function (source of truth: `functions/ai-chat/index.ts`):
    ```bash
    supabase functions deploy ai-chat --no-verify-jwt=false
@@ -210,7 +209,7 @@ with `42501 not_authorized` (verified by the RLS test suite).
 | `supabase/migrations/20261224000001_initial_schema.sql` | Enums, tables, indexes, triggers         |
 | `supabase/migrations/20261224000002_functions.sql`      | `is_admin`, signup trigger, billing RPCs |
 | `supabase/migrations/20261224000003_rls_policies.sql`   | RLS enable + policies                   |
-| `supabase/migrations/20261224000004_seed_data.sql`      | Plans, app_config, model catalog       |
+| `supabase/migrations/20261224000004_seed_data.sql`      | Plans, app_config, model catalog       |\n| `supabase/migrations/20261225072000_security_hardening.sql` | Private admin predicate, trigger grants, fixed search paths, role-targeted policies |
 | `supabase/tests/rls_tests.sql`                          | 30+ assertions (ownership, escalation, billing) |
 
 All migrations are idempotent (`IF NOT EXISTS` / `OR REPLACE` /
@@ -254,14 +253,14 @@ Covered in CI:
 - **end-to-end chat flow** (conversation creation → message persist →
   streamed reply → balance update → error/retry) with an in-memory Supabase
 
-Database tests run both **locally/in CI** (`npm run test:db`) against an
+Database tests run **locally/in CI only** (`npm run test:db`) against an
 in-memory PGlite (WASM PostgreSQL) that applies every migration and then
-executes `supabase/tests/rls_tests.sql` — and against the **live project**
-(the same file in the SQL editor or via the Supabase connector). The suite
-covers signup bootstrap, cross-user isolation, privilege-escalation attempts,
-admin RPC authorization, atomic credit accounting, model-catalog visibility,
-anon access and message-injection defense. It fails hard if any assertion
-fails.
+executes `supabase/tests/rls_tests.sql`. The suite covers signup bootstrap,
+cross-user isolation, privilege-escalation attempts, admin RPC authorization,
+atomic credit accounting, model-catalog visibility, anon access and
+message-injection defense. It fails hard if any assertion fails. Never run
+this fixture-mutating SQL file in a live Supabase project; production checks
+must be read-only catalog/policy audits or use a separate disposable project.
 
 ## Project structure
 
