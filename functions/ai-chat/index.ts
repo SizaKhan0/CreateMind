@@ -324,7 +324,7 @@ Deno.serve(async (req) => {
   }));
 
   const latestUserText = [...history].reverse().find((message) => message.role === 'user')?.content ?? '';
-  const userUsesBangla = /[\\u0980-\\u09FF]/.test(latestUserText);
+  const userUsesBangla = /[\u0980-\u09FF]/.test(latestUserText);
   const languagePolicy = userUsesBangla
     ? ' The user wrote in Bangla. Reply in natural, standard Bengali using correct বাংলা বানান and Bengali script. Do not transliterate Bengali into Latin letters. Avoid awkward literal translations and unnecessary English mixing. Preserve proper nouns, numbers, code, and technical terms when appropriate. If uncertain about a fact, say so rather than inventing it.'
     : ' Reply in the same language as the latest user message. Use clear, natural grammar and spelling.';
