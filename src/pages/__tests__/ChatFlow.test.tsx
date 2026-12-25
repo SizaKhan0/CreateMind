@@ -135,6 +135,11 @@ vi.mock('../../hooks/useAuth', () => ({
 }));
 
 const streamMock = vi.fn();
+const localCompletionMock = vi.fn();
+const localSaveMock = vi.fn();
+vi.mock('../../lib/chat/localEngine', () => ({
+  streamLocalCompletion: (...args: unknown[]) => localCompletionMock(...args),
+}));
 vi.mock('../../lib/chat/api', () => ({
   ChatApiError: class ChatApiError extends Error {
     code: string;
@@ -150,6 +155,7 @@ vi.mock('../../lib/chat/api', () => ({
     conversationId: string,
     onEvent: (e: unknown) => void,
   ) => streamMock(conversationId, onEvent),
+  saveLocalChatCompletion: (...args: unknown[]) => localSaveMock(...args),
 }));
 
 function renderChat(initialEntry = '/chat') {
@@ -171,6 +177,11 @@ describe('AI Chat flow', () => {
     store.conversations.length = 0;
     store.messages.length = 0;
     streamMock.mockReset();
+    localCompletionMock.mockReset();
+    localSaveMock.mockReset();
+    MODEL.provider = 'mock';
+    MODEL.model_key = 'mock-chat';
+    MODEL.credit_cost = 1;
     streamMock.mockImplementation(
       (conversationId: string, onEvent: (e: unknown) => void) =>
         new Promise<void>((resolve) => {
@@ -259,5 +270,50 @@ describe('AI Chat flow', () => {
       expect(screen.getByRole('alert')).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /retry sending/i })).toBeInTheDocument();
+  });
+
+  it('runs the browser-local model and persists its reply without charging credits', async () => {
+    MODEL.provider = 'webllm';
+    MODEL.model_key = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
+    MODEL.display_name = 'Qwen 2.5 0.5B · On-device (Free)';
+    MODEL.credit_cost = 0;
+    localCompletionMock.mockImplementation(
+      async (_messages: unknown, onToken: (token: string) => void, onProgress: (text: string) => void) => {
+        onProgress('AI model ready');
+        onToken('Local ');
+        onToken('answer');
+        return 'Local answer';
+      },
+    );
+    localSaveMock.mockImplementation(async (conversationId: string, modelKey: string, content: string) => ({
+      message: {
+        id: nextId(),
+        conversation_id: conversationId,
+        user_id: 'user-1',
+        role: 'assistant',
+        content,
+        status: 'complete',
+        credits_used: 0,
+        model_key: modelKey,
+        created_at: new Date().toISOString(),
+      },
+      balance: 100,
+    }));
+
+    renderChat();
+    const input = screen.getByLabelText(/message createmind/i);
+    fireEvent.change(input, { target: { value: 'Explain photosynthesis in Bangla' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => expect(localCompletionMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(localSaveMock).toHaveBeenCalledTimes(1));
+    expect(localSaveMock).toHaveBeenCalledWith(
+      store.conversations[0].id,
+      'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
+      'Local answer',
+    );
+    await waitFor(() => expect(screen.getByText('Local answer')).toBeInTheDocument());
+    expect(streamMock).not.toHaveBeenCalled();
+    expect(screen.getByText('100')).toBeInTheDocument();
   });
 });
