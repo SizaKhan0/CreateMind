@@ -147,7 +147,7 @@ export default function Chat() {
   /* ------------------------------ sending ------------------------------- */
 
   const runCompletion = useCallback(
-    async (conversationId: string, contextMessages: Message[] = messages) => {
+    async (conversationId: string) => {
       if (!selectedModel) return;
       setStreaming(true);
       setFailure(null);
@@ -160,41 +160,43 @@ export default function Chat() {
       let sawDone = false;
       try {
         await streamChatCompletion(conversationId, (ev: ChatStreamEvent) => {
-            if (ev.type === 'start') {
-              streamStartedRef.current = true;
-            } else if (ev.type === 'delta') {
-              queueStreamText(ev.text);
-            } else if (ev.type === 'done') {
-              flushStreamText();
-              sawDone = true;
-              upsertServer(ev.message);
-              setBalance(ev.balance);
-            } else if (ev.type === 'error') {
-              setFailure({ code: ev.code, message: ev.message });
-            }
+          if (ev.type === 'start') {
+            streamStartedRef.current = true;
+          } else if (ev.type === 'delta') {
+            queueStreamText(ev.text);
+          } else if (ev.type === 'done') {
+            flushStreamText();
+            sawDone = true;
+            upsertServer(ev.message);
+            setBalance(ev.balance);
+          } else if (ev.type === 'error') {
+            setFailure({ code: ev.code, message: ev.message });
+          }
         });
         flushStreamText();
         if (!sawDone && streamStartedRef.current) {
-            setFailure({
-              code: 'stream_interrupted',
-              message: t('chat.streamInterrupted'),
-            });
-            await load();
-          }
+          setFailure({
+            code: 'stream_interrupted',
+            message: t('chat.streamInterrupted'),
+          });
+          await load();
         }
       } catch (e) {
         if (e instanceof ChatApiError) setFailure({ code: e.code, message: e.message });
-        else setFailure({ code: 'local_or_unknown_error', message: e instanceof Error ? e.message : t('chat.error.send') });
+        else setFailure({
+          code: 'chat_request_failed',
+          message: e instanceof Error ? e.message : t('chat.error.send'),
+        });
         await load();
       } finally {
-        setStreaming(false);
         flushStreamText();
+        setStreaming(false);
         setLiveText('');
         conversations.touch(conversationId);
         void refreshAuth();
       }
     },
-    [selectedModel, messages, upsertServer, load, t, conversations, refreshAuth, queueStreamText, flushStreamText],
+    [selectedModel, upsertServer, load, t, conversations, refreshAuth, queueStreamText, flushStreamText],
   );
 
   const send = useCallback(async () => {
@@ -242,8 +244,7 @@ export default function Chat() {
     conversations.touch(conversationId);
 
     // 3) Run the selected server-side model. No inference runs on this device.
-    const generationContext = isNewConversation ? [data as Message] : [...messages, data as Message];
-    await runCompletion(conversationId, generationContext);
+    await runCompletion(conversationId);
   }, [draft, streaming, selectedModel, user, activeId, conversations, setActiveId, t, append, runCompletion]);
 
   /** Retry after a failed/interrupted attempt. */
@@ -256,7 +257,7 @@ export default function Chat() {
     }
     setFailure(null);
     const context = last?.role === 'assistant' ? messages.filter((m) => m.id !== last.id) : messages;
-    await runCompletion(activeId, context);
+    await runCompletion(activeId);
   }, [activeId, streaming, messages, removeById, runCompletion]);
 
   /** Regenerate the last complete assistant reply. */
