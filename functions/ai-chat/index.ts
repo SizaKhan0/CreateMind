@@ -199,12 +199,10 @@ Deno.serve(async (req) => {
   // ---- parse & validate the request --------------------------------------
   let conversationId: string | null = null;
   let requestedModel: string | null = null;
-  let localResponse: string | null = null;
   try {
     const body = await req.json();
     conversationId = typeof body.conversation_id === 'string' ? body.conversation_id : null;
     requestedModel = typeof body.model_key === 'string' ? body.model_key : null;
-    localResponse = typeof body.local_response === 'string' ? body.local_response : null;
   } catch {
     /* fall through to validation error */
   }
