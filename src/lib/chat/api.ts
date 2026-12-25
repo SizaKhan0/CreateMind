@@ -75,3 +75,29 @@ export async function streamChatCompletion(
 
   await readChatStream(res, onEvent);
 }
+
+/** Persist a browser-generated local-model response through the authenticated Edge Function.
+ * The server verifies ownership and model eligibility, stores it at zero credit cost,
+ * and keeps assistant inserts out of the public client RLS policy.
+ */
+export async function saveLocalChatCompletion(
+  conversationId: string,
+  modelKey: string,
+  content: string,
+): Promise<{ message: import('../types').Message; balance: number }> {
+  const res = await fetch(`${getFunctionsUrl()}/ai-chat`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({
+      conversation_id: conversationId,
+      model_key: modelKey,
+      local_response: content,
+    }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = body as { message?: string; code?: string };
+    throw new ChatApiError(err.message ?? 'Could not save local AI response', err.code ?? 'local_save_failed', res.status);
+  }
+  return body as { message: import('../types').Message; balance: number };
+}
